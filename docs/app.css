@@ -259,8 +259,29 @@ dialog .sheetTop h2{min-width:0;overflow-wrap:anywhere}
 .routePicker summary{display:grid;place-items:center;width:40px;height:42px;cursor:pointer;font-size:20px;list-style:none;border-radius:50%}
 .routePicker summary::-webkit-details-marker{display:none}
 .routePicker[open] summary{background:#fff0e7}
-.routes{position:absolute;bottom:calc(100% + 14px);left:-5px;z-index:5;width:168px;background:#fffcf8;border:1px solid #ead9cc;padding:6px;border-radius:18px;box-shadow:0 5px 20px #5e433126}
+.routes{position:absolute;bottom:calc(100% + 10px);right:-42px;z-index:5;width:168px;background:#fffcf8;border:1px solid #ead9cc;padding:6px;border-radius:18px;box-shadow:0 5px 20px #5e433126}
 .routes button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;border-radius:12px;padding:0 12px;font-size:15px}
 .routes .selected{background:#f9ece5}
 .routes .selected::after{content:'✓';color:#a64a58}
 .routes .routeSettings{font-size:13px;color:#856a58;border-top:1px solid #efe1d8;border-radius:0;margin-top:4px}
+#chatForm:has(.attachPlus){display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:4px 5px;padding:6px 7px;margin:7px 12px 15px}
+.attachPlus{font-size:25px;line-height:1;height:42px;width:40px;display:grid;place-items:center}
+#chatForm:has(.attachPlus) input{width:100%;height:36px;grid-column:2;grid-row:1;padding:0 2px}
+#chatForm .routePicker{display:none}
+#chatForm:has(.attachPlus):is(:focus-within,:has(input:not(:placeholder-shown)),:has(.attachPreview),:has(.routePicker[open]),:has(.voiceMic[aria-pressed=true])){
+  grid-template-columns:40px minmax(0,1fr) auto auto auto;
+  & input{grid-column:1/-1;grid-row:2;padding:0 10px}
+  & .attachPlus{grid-column:1;grid-row:3}
+  & .routePicker{display:block;grid-column:3;grid-row:3}
+  & .voiceMic{grid-column:4;grid-row:3}
+  & .send{grid-column:5;grid-row:3}
+}
+.attachPreview{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:10px;margin:5px 6px 0;padding:6px;border-radius:15px;background:#fff5eb}
+.attachPreview :is(img,video){max-width:34%;width:84px;height:62px;object-fit:contain;border-radius:10px}
+.attachPreview div{flex:1;min-width:0}
+.attachPreview span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.attachPreview small{color:#805748}
+@media(max-height:570px){.base:has(#chatForm:focus-within) nav{display:none}#chatForm:has(.attachPlus){margin-bottom:7px}}
+#chatForm:has(.attachPlus) input:focus-visible{outline:none}
+#chatForm:has(.attachPlus):focus-within{border-color:#d7a997;box-shadow:0 1px 8px #99583212}
+body:has(.attachPlus) #message{top:65px;bottom:auto}

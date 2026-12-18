@@ -22,12 +22,14 @@ const ohagi = (() => {
   }
   function chooseMac(next) {
     if (mac===next) return
+    one("#message").hidden = true
     voice.cancel()
     if (mac) macDraft = question
     else if (!macDraft && question) {
       macDraft = question
       cloudDraft = ''
     } else cloudDraft = question
+    if (next) clearAttachment()
     mac = next
     question = chatQuestion = mac ? macDraft : cloudDraft
     try {sessionStorage.setItem(modeKey(),mac?'1':'0')} catch {}
@@ -47,6 +49,66 @@ const ohagi = (() => {
       one('.routePicker summary').focus()
     }
   })
+  async function packCloudMedia(item) {
+    const file=item.file;
+    let blob;
+    if (item.type.startsWith("image/")) {
+      const bm=await createImageBitmap(file);
+      try {
+        const scale=Math.min(1,1900/Math.max(bm.width,bm.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(bm.width*scale)); canvas.height=Math.max(1,Math.round(bm.height*scale));
+        const c=canvas.getContext("2d");
+        c.fillStyle="#fff"; c.fillRect(0,0,canvas.width,canvas.height); c.drawImage(bm,0,0,canvas.width,canvas.height);
+        blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",0.88));
+      } finally { bm.close(); }
+      if(!blob || blob.size>2*1024*1024) throw Error("画像をもう少し小さくしてね。");
+    } else if (item.type==="video/mp4" && file.size<=4*1024*1024 && file.size>0) {
+      blob=file;
+    } else throw Error("☁️で送れるのは画像1枚か、4MBまでのMP4動画1本だよ。");
+    const encoded=await new Promise((ok,no)=>{
+      const reader=new FileReader(); reader.onerror=no;
+      reader.onload=()=>ok(String(reader.result).split(",")[1]); reader.readAsDataURL(blob);
+    });
+    return {mime:item.type.startsWith("image/")?"image/jpeg":"video/mp4",data:encoded};
+  }
+  let attachment = null, selecting = false
+  function clearAttachment() {
+    if (attachment) URL.revokeObjectURL(attachment.url)
+    attachment = null
+  }
+  function pickFile() {
+    if (mac) return flash('画像と動画は☁️ Geminiで使えます。内緒の内容は添付しないでね。',true)
+    if (selecting) return
+    voice.cancel()
+    const current = generation
+    const picker = document.createElement('input')
+    picker.type = 'file'
+    picker.accept = 'image/*,video/mp4,.mp4'
+    picker.onchange = async()=>{
+      const file = picker.files[0]
+      if (!file || mac || current!==generation || cloudPending) return
+      selecting = true
+      try {
+        const media = await packCloudMedia({file,type:file.type})
+        if (current!==generation || mac || cloudPending) return
+        clearAttachment()
+        attachment = {media,name:file.name,url:URL.createObjectURL(file)}
+        repaint()
+      } catch (error) {
+        flash(error instanceof DOMException?'この画像は読み込めませんでした。':error.message,true)
+      } finally {selecting=false}
+    }
+    picker.click()
+  }
+  function preview() {
+    if (!attachment || mac) return ''
+    const video = attachment.media.mime==='video/mp4'
+    const source = esc(attachment.url)
+    return '<div class="attachPreview">'+(video?'<video controls playsinline preload="metadata" src="'+source+'"></video>':'<img alt="添付する画像" src="'+source+'">')+
+      '<div><span>'+esc(attachment.name)+'</span><small>☁️ Geminiに送信</small></div>'+
+      button(icon('x',18),()=>{clearAttachment();repaint()},'ic','添付を外す')+'</div>'
+  }
   function routes() {
     const label = '送信先を切り替える（現在は'+(mac?'Mac':'Gemini')+'）'
     const select = next=>{
@@ -54,7 +116,7 @@ const ohagi = (() => {
       chooseMac(next)
       one('#chatForm input')?.focus()
     }
-    return '<details class="routePicker"><summary aria-label="'+label+'" title="'+label+'">'+
+    return preview()+button('＋',pickFile,'attachPlus','画像・動画を添付')+'<details class="routePicker"><summary aria-label="'+label+'" title="'+label+'">'+
       (mac?'🏠':'☁️')+'</summary><div class="routes">'+
       button('☁️ Gemini',()=>select(false),mac?'':'selected')+
       button('🏠 Mac',()=>select(true),mac?'selected':'')+
@@ -63,16 +125,19 @@ const ohagi = (() => {
   async function sendCloud(body) {
     const current = generation
     const turn = {id:crypto.randomUUID(),at:now(),from:'user',text:ohagiRoute.publicText(body)}
-    const prompt = ohagiRoute.withContext(turn.text,cloudRows)
+    const media = attachment?.media
+    const prompt = ohagiRoute.withContext(turn.text || 'この添付の内容を教えて。',cloudRows)
+    if (media) turn.text = (media.mime==='video/mp4'?'［動画］':'［画像］')+turn.text
     cloudPending = turn
     question = chatQuestion = cloudDraft = ''
     repaint()
     try {
       const {data,error} = await client.functions.invoke('ohagi-quick',{
-        body:{text:prompt}, signal:AbortSignal.timeout(60000)
+        body:{text:prompt,...(media?{media}:{})}, signal:AbortSignal.timeout(60000)
       })
       if (current!==generation) return
       if (error || typeof data?.reply!=='string' || !data.reply.trim()) throw Error()
+      if (media) clearAttachment()
       const pair = [turn,{id:'quick-'+turn.id,at:now(),from:'ohagi',text:data.reply}]
       cloudRows = [...cloudRows,...pair].slice(-40)
       try {
@@ -139,6 +204,7 @@ const ohagi = (() => {
   }
   function reset() {
     generation++
+    clearAttachment()
     sideMenu.clear()
     boardThreads = []
     mac = false
@@ -265,7 +331,8 @@ const ohagi = (() => {
     if (!active) return speak(text)
     if (mac && working) return flash('接続を確認しています。少し待ってから送ってください。')
     const body = text.trim()
-    if (!body || !connected || (mac ? pending : cloudPending) || !navigator.onLine) return
+    if (selecting) return flash('添付を準備しています。')
+    if ((!body && (mac || !attachment)) || !connected || (mac ? pending : cloudPending) || !navigator.onLine) return
     const risk = ohagiRoute.check(body)
     if (risk==='secret') return flash('パスワードや認証コードなどは送れません。',true)
     if (!mac && (risk || /内緒|ないしょ|個人情報|秘密の話|住所は|電話番号は|生年月日は/.test(ohagiRoute.normalize(body)))) {
