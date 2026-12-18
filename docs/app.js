@@ -174,14 +174,15 @@ function draw(){
   const left=page==='list'?button(icon('back',22),()=>go('home'),'ic back','ホームへ戻る'):button(icon('menu',23),()=>go('list'),'ic','スペースと固定枠')
   const right=page==='home'?button(icon('search',21),()=>{go('list');one('#filter')?.focus()},'ic','すべて検索'):button(icon('house',17)+'ホーム',()=>go('home'),'house')
   const warnings=db.warnings.length?'<div class="caution" role="alert">'+esc(db.warnings[0])+'</div>':''
-  const ask=chat?'<form id="chatForm"><input aria-label="手帳に聞く" name="q" maxlength="500" placeholder="手帳に聞く・記録を探す…" autocomplete="off" value="'+esc(question)+'"><button class="send" aria-label="送る">'+icon('send')+'</button></form>':''
-  main.innerHTML='<header>'+left+'<h1>'+esc(title)+'</h1><div class="row">'+right+'</div></header>'+warnings+
-    '<section class="sc '+(chat?transcript.length?'thread':'quiet':'')+'">'+screenBody()+'</section><div class="base">'+ask+nav()+'</div>'
-  if(chat){
+  const ask=chat&&(!ohagi.active||ohagi.ready)?'<form id="chatForm"><input aria-label="手帳に聞く" name="q" maxlength="500" placeholder="手帳に聞く・記録を探す…" autocomplete="off" value="'+esc(question)+'"><button class="send" aria-label="送る">'+icon('send')+'</button></form>':''
+  const input=ohagi.active?ask.replace('手帳に聞く・記録を探す…','おはぎに話しかける…').replace('手帳に聞く','おはぎと話す'):ask
+  main.innerHTML='<header>'+left+'<h1>'+esc(title)+'</h1><div class="row">'+right+'</div></header>'+warnings+(chat?ohagi.tabs():'')+
+    '<section class="sc '+(chat?(ohagi.active?ohagi.thread:transcript.length)?'thread':'quiet':'')+'">'+screenBody()+'</section><div class="base">'+(chat?ohagi.controls():'')+input+nav()+'</div>'
+  if(chat&&one('#chatForm')){
     one('#chatForm input').oninput=e=>question=e.target.value
-    one('#chatForm').onsubmit=e=>{e.preventDefault();window.lastTask=speak(one('#chatForm input').value).catch(e=>flash(e.message,true))}
-    if(transcript.length)one('.sc').scrollTop=one('.sc').scrollHeight
+    one('#chatForm').onsubmit=e=>{e.preventDefault();window.lastTask=ohagi.send(one('#chatForm input').value).catch(e=>flash(e.message,true))}
   }
+  if(chat&&one('.thread'))one('.sc').scrollTop=one('.sc').scrollHeight
   if(one('#topicChoice'))one('#topicChoice').onchange=ev=>{
     topicChoice=ev.target.value;one('#results').innerHTML=results();cleanup()
   }
@@ -1058,6 +1059,7 @@ async function speak(text){
   one('#chatForm input')?.focus()
 }
 function chatView(){
+  if(ohagi.active)return ohagi.view()
   if(!transcript.length)return talkRoom().replace('おはぎ、ここにいるよ。','企画や担当を、手帳の記録から探すよ。')
   return '<div id="chat" role="log">'+transcript.map(q=>{
     const [reply,buttons]=answer(q)
@@ -1083,3 +1085,4 @@ window.notebookBack=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&formState)persist();});
 window.notebookReady=boot();
+window.notebookReady.then(ohagi.start)

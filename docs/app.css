@@ -199,3 +199,11 @@ dialog .sheetTop h2{min-width:0;overflow-wrap:anywhere}
 .inlineNote{color:#a13653;text-decoration:underline;font:inherit}
 
 :root{overflow-wrap:anywhere}button,input,select,textarea{max-width:100%;}nav button,.sheetTop button,.quick button{min-height:44px} pre.xfer{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;padding:12px;background:#fffaf3;border-radius:12px;}
+.oh-tabs{display:flex;margin:5px auto;background:#f3e6db;border-radius:24px;padding:4px;flex:none;width:min(92%,390px)}
+.oh-tabs button{flex:1;min-height:36px;font-size:14px;font-weight:bold;color:#78594c;border-radius:20px}
+.oh-tabs .selected{background:white;color:#973e49;box-shadow:0 1px 4px #66321c20}
+.oh-state{display:flex;gap:8px;align-items:center;justify-content:center;text-align:center;padding:6px 16px;color:#78594c;font-size:12px}
+.oh-state button{flex:none}
+.oh-tabs~.quiet .welcome{padding:10px 0}
+.oh-tabs~.quiet .welcome svg{width:min(50vw,195px,27dvh)}
+#chat .bubble,#chat .mine{white-space:pre-wrap;overflow-wrap:anywhere}
