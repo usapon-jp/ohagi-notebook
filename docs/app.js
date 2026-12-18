@@ -100,7 +100,7 @@ function latest(kind){
   return [...map.values()].sort((a,b)=>String(b.changed).localeCompare(String(a.changed)))
 }
 function projectName(key){return projects.find(x=>x.id===key)?.name||'未分類'}
-function history(e){return db.events.filter(x=>x.kind===e.kind&&x.id===e.id).sort((a,b)=>b.rev-a.rev)}
+function recordHistory(e){return db.events.filter(x=>x.kind===e.kind&&x.id===e.id).sort((a,b)=>b.rev-a.rev)}
 function ideaTitle(item){return item.text.trim().split(/\r?\n/).find(s=>s.startsWith('# '))?.slice(2).trim()||item.name.replace(/\.md$/i,'')}
 function ideaShort(item){return item.text.replace(/^# [^\n]*\n/,'').trim().replace(/\s+/g,' ').slice(0,68)}
 function ideaRow(item){
@@ -433,7 +433,7 @@ function exportText(e){
   return '# おはぎの手帳\n\n'+content+'\n\n記録日時　'+clockLabel(e.changed)+' JST\n'
 }
 function showRecord(e){
-  const past=history(e),latestVersion=past[0]
+  const past=recordHistory(e),latestVersion=past[0]
   const prior=latestVersion.rev!==e.rev
   const who=apps[e.owner]
   let body='<p class="sub">第'+e.rev+'版 ・ '+clockLabel(e.changed)+' JST'+(prior?' ・ 過去の記録':'')+'</p>'
@@ -543,7 +543,7 @@ function readBrief(text){
 }
 const briefList=()=>db.ideas.filter(i=>i.guide)
 function forProject(p){
-  const names=new Set(history(p).map(v=>norm(v.name)))
+  const names=new Set(recordHistory(p).map(v=>norm(v.name)))
   return briefList().filter(i=>i.guide.topic&&names.has(norm(i.guide.topic))&&
     !projects.some(other=>other.id!==p.id&&norm(other.name)===norm(i.guide.topic)))
 }
