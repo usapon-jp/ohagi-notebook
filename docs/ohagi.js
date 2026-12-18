@@ -117,8 +117,9 @@ const ohagi = (() => {
   }
   function schedule() {
     clearTimeout(timer)
-    if (pending && !document.hidden && navigator.onLine && Date.now()-pending.at < 240000)
-      timer = setTimeout(sync,5000)
+    if (!pending || document.hidden || !navigator.onLine) return
+    const elapsed = Date.now()-pending.at
+    if (elapsed < 240000) timer = setTimeout(sync, elapsed<30000 ? 1300 : elapsed<90000 ? 2500 : 5000)
   }
   async function sync() {
     if (!owner || working || !navigator.onLine) return
@@ -130,15 +131,20 @@ const ohagi = (() => {
       if (error || !data) throw Error()
       boardThreads = taskThreads(data)
       const list = (data.chat || []).filter(r=>!r.task_id && ['user','ohagi'].includes(r.from) && typeof r.text==='string')
-      if (pending && list.some(r=>r.from==='ohagi' && r.in_reply_to===pending.id)) {
+      const reply = pending && data.chat?.find(r=>r.from==='ohagi' && r.in_reply_to===pending.id)
+      if (reply) {
+        if (!list.includes(reply)) list.push(reply)
         localStorage.removeItem(key())
         pending = null
       }
       const next = list.slice(-40)
+      if (reply && !next.includes(reply)) next.push(reply)
       if (pending?.text && !list.some(r=>r.id===pending.id)) next.push({from:'user',text:pending.text})
       const late = data.synced_at && Date.now()-Date.parse(data.synced_at)>600000
       const message = pending ? Date.now()-pending.at>180000 ? '返事が未確認です。「接続」から確認できます。' :
-        pending.unknown ? '送信結果を確認中です。再送はしません。' : 'おはぎの返事を待っています…'
+        list.some(r=>r.id===pending.id) ? 'Macに届きました。返事を待っています…' :
+        pending.unknown ? '送信結果を確認中です。再送はしません。' :
+        '送信済み・Macの返信を待っています… '+Math.floor((Date.now()-pending.at)/1000)+'秒'
         : late ? 'Macの同期が止まっているかもしれません。' : 'Macのおはぎ・ルームと共通の会話'
       const changed = !connected || message!==status || JSON.stringify(rows)!==JSON.stringify(next)
       rows = next
@@ -180,7 +186,10 @@ const ohagi = (() => {
       const {error} = await client.rpc('kinako_chat',{p_id:entry.id,p_body:body,p_task_id:null,p_files:[]})
         .abortSignal(AbortSignal.timeout(20000))
       if (current!==generation) return
-      if (!error) pending.unknown = false
+      if (!error) {
+        pending.unknown = false
+        localStorage.setItem(key(),JSON.stringify({...entry,unknown:false}))
+      }
     } finally {
       if (current===generation) {
         working = false

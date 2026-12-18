@@ -1,5 +1,5 @@
 const prefix = 'ohagi-notebook-web-'
-const cacheName = prefix + '6'
+const cacheName = prefix + '7'
 const assets = ['index.html','supabase.js','ohagi.js','drawer.js','voice.js','app.css','app.js','bridge.js','manifest.webmanifest','icon192.png','icon512.png']
 const paths = new Map(assets.map(name => [new URL(name,self.registration.scope).pathname,name]))
 paths.set(new URL(self.registration.scope).pathname,'index.html')

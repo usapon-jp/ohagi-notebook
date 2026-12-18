@@ -2,6 +2,7 @@ const voice = (() => {
   const Recognizer = window.SpeechRecognition || window.webkitSpeechRecognition
   const synth = window.speechSynthesis
   let recording = null, speaking = null, stopTimer, confirmed = false
+  let resumeTimer, silenceTimer, limitTimer
   const mic = '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>'
   const speaker = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 5q7 7 0 14"/></svg>'
   const errors = {
@@ -26,6 +27,9 @@ const voice = (() => {
   function finish(message, error=false) {
     if (!recording) return
     clearTimeout(stopTimer)
+    clearTimeout(resumeTimer)
+    clearTimeout(silenceTimer)
+    clearTimeout(limitTimer)
     recording = null
     setMic(false)
     if (message) flash(message,error)
@@ -64,11 +68,7 @@ const voice = (() => {
   }
   function start() {
     if (recording) {
-      if (!stopTimer) {
-        one('#voiceStatus').textContent='文字にしています…'
-        stopTimer = setTimeout(()=>{abort();flash('入力した文字を確認してね。')},4000)
-        recording.stop()
-      }
+      recording.requestStop()
       return
     }
     if (!Recognizer) {
@@ -86,34 +86,64 @@ const voice = (() => {
     stopReading()
     one('#message').hidden = true
     const before = input.value
-    const recognition = new Recognizer()
-    recording = recognition
-    stopTimer = null
-    recognition.lang = 'ja-JP'
-    recognition.interimResults = true
-    recognition.continuous = false
-    let clipped = false
-    recognition.onresult = event=>{
-      if (recording!==recognition || !input.isConnected) return
-      const text = Array.from(event.results,r=>r[0].transcript).join('').trim()
-      if (!text) return
-      const combined = before+text
-      clipped = combined.length>input.maxLength
-      input.value = combined.slice(0,input.maxLength).replace(/[\uD800-\uDBFF]$/,'')
-      input.dispatchEvent(new Event('input',{bubbles:true}))
-      input.scrollLeft = input.scrollWidth
-    }
-    recognition.onerror = event=>{
-      if (recording===recognition) finish(errors[event.error] || '音声入力を終了しました。入力欄を確認してね。',true)
-    }
-    recognition.onend = ()=>{
-      if (recording!==recognition) return
+    let clipped = false, attempts = 0, stopping = false
+    function review() {
       if (clipped) finish('500文字まで入力しました。続きは分けて話してね。',true)
       else finish(input.value===before ? errors['no-speech'] : '文字を確認して、矢印で送ってね。')
     }
+    function requestStop() {
+      if (stopping || !recording) return
+      stopping = true
+      if (resumeTimer) return review()
+      one('#voiceStatus').textContent='文字にしています…'
+      const current = recording
+      stopTimer = setTimeout(()=>{review();current.abort()},2500)
+      try {current.stop()} catch {review()}
+    }
+    function extend() {
+      clearTimeout(silenceTimer)
+      silenceTimer = setTimeout(requestStop,15000)
+    }
+    function listen() {
+      resumeTimer = null
+      const prefix = input.value
+      const recognition = new Recognizer()
+      recording = recognition
+      recognition.requestStop = requestStop
+      recognition.lang = 'ja-JP'
+      recognition.interimResults = true
+      recognition.continuous = true
+      recognition.onspeechstart = ()=>{if (recording===recognition) extend()}
+      recognition.onresult = event=>{
+        if (recording!==recognition || !input.isConnected) return
+        const text = Array.from(event.results,r=>r[0].transcript).join('').trim()
+        if (!text) return
+        attempts = 0
+        extend()
+        const combined = prefix+text
+        clipped = combined.length>input.maxLength
+        input.value = combined.slice(0,input.maxLength).replace(/[\uD800-\uDBFF]$/,'')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+        input.scrollLeft = input.scrollWidth
+        if (combined.length>=input.maxLength) requestStop()
+      }
+      recognition.onerror = event=>{
+        if (recording!==recognition || event.error==='no-speech') return
+        if (stopping) review()
+        else finish(errors[event.error] || '音声入力を終了しました。入力欄を確認してね。',true)
+      }
+      recognition.onend = ()=>{
+        if (recording!==recognition) return
+        if (stopping || ++attempts>3 || document.hidden || !input.isConnected) return review()
+        resumeTimer = setTimeout(listen,300)
+      }
+      try {recognition.start()} catch {finish('マイクを開始できませんでした。',true)}
+    }
     setMic(true)
-    one('#voiceStatus').textContent='聞いているよ。■ で停止'
-    try {recognition.start()} catch {finish('マイクを開始できませんでした。',true)}
+    one('#voiceStatus').textContent='続けて話せるよ。■ で停止'
+    extend()
+    limitTimer = setTimeout(requestStop,90000)
+    listen()
   }
   function cancel() {abort();stopReading()}
   document.addEventListener('visibilitychange',()=>{if(document.hidden) cancel()})
