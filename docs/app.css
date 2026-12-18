@@ -254,3 +254,8 @@ dialog .sheetTop h2{min-width:0;overflow-wrap:anywhere}
 .voicePlay{display:inline-grid;vertical-align:middle;margin:-6px -8px -6px 4px;width:38px;height:38px;color:#9c5e51}
 #voiceStatus{text-align:center;font-size:14px;color:#9a354b}
 #chatForm .send:disabled{opacity:.38}
+.routes{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 0 0}
+.routes button{display:flex;align-items:center;justify-content:center;min-height:40px;min-width:108px;border:1px solid #e5d8cb;background:white;color:#7a6658;border-radius:24px;padding:5px 15px;font-size:15px}
+.routes .cloud{background:#e1f1fb;border-color:#7ba6bd;color:#265776;font-weight:bold}
+.routes .private{background:#e4f3e8;border-color:#74a484;color:#275d43;font-weight:bold}
+.routes+.oh-state{padding:6px 12px;gap:6px;font-size:12px}

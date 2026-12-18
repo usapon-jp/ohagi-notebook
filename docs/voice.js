@@ -55,6 +55,7 @@ const voice = (() => {
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = 'ja-JP'
     const local = synth.getVoices().find(v=>v.localService && /^ja/i.test(v.lang))
+    if (ohagi.mac && !local) return flash('端末内の日本語音声が見つかりません。',true)
     if (local) utterance.voice = local
     speaking = {control,utterance}
     control.innerHTML = '<span class="voiceStop"></span>'
@@ -70,6 +71,9 @@ const voice = (() => {
     if (recording) {
       recording.requestStop()
       return
+    }
+    if (ohagi.mac && (!Recognizer || !('processLocally' in Recognizer.prototype))) {
+      return flash('この端末の音声認識は外部に音声を送る場合があります。🏠では文字で入力してね。',true)
     }
     if (!Recognizer) {
       flash('このブラウザでは、入力欄を押してキーボードのマイクを使ってね。',true)
@@ -111,6 +115,7 @@ const voice = (() => {
       recording = recognition
       recognition.requestStop = requestStop
       recognition.lang = 'ja-JP'
+      if (ohagi.mac) recognition.processLocally = true
       recognition.interimResults = true
       recognition.continuous = true
       recognition.onspeechstart = ()=>{if (recording===recognition) extend()}
