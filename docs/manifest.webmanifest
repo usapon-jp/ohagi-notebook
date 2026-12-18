@@ -1,0 +1,14 @@
+{
+  "name": "おはぎの手帳",
+  "short_name": "おはぎの手帳",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fff8ea",
+  "background_color": "#fff8ea",
+  "icons": [
+    {"src":"icon192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
