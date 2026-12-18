@@ -207,3 +207,42 @@ dialog .sheetTop h2{min-width:0;overflow-wrap:anywhere}
 .oh-tabs~.quiet .welcome{padding:10px 0}
 .oh-tabs~.quiet .welcome svg{width:min(50vw,195px,27dvh)}
 #chat .bubble,#chat .mine{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Room-style navigation over the current conversation */
+#sideMenu{position:fixed;inset:0 auto 0 0;margin:0;width:min(82vw,350px);max-width:none;height:100dvh;max-height:none;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) 13px calc(24px + env(safe-area-inset-bottom));background:#fffaf5;color:#514237;box-shadow:5px 0 18px #4e382423;transform:translateX(-101%);transition:transform .2s ease-out;font-size:16px;line-height:1.6;overflow:auto;overscroll-behavior:contain}
+#sideMenu.visible{transform:none}
+#sideMenu::backdrop{background:rgb(45 35 23 / 31%);backdrop-filter:none}
+.sideHead,.sideItem,.sideSearch,.sideCard{display:flex;align-items:center;text-align:left;width:100%;gap:11px}
+.sideHead{position:sticky;top:calc(-12px - env(safe-area-inset-top));background:#fffaf5;padding:2px 0 7px 5px;z-index:1}
+.sideHead strong{font-size:21px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.sideIcon{display:grid;place-items:center;width:42px;height:42px;flex:none}
+.sideIcon:last-child,.sideArrow{margin-left:auto}
+.sideArrow{color:#957962;font-size:20px}
+.sideSearch{background:white;border:1px solid #e6d9cc;border-radius:28px;padding:0 13px;height:46px;gap:7px;margin-bottom:13px}
+.sideSearch input{font:inherit;flex:1;min-width:0;width:100%;border:0;background:none;padding:0;outline:none}
+.sideSearch:focus-within{border-color:#b37968}
+.sideItem,.sideCard{font:inherit;min-height:48px;padding:8px 11px;border-radius:14px;font-weight:400}
+.sideMark{display:grid;place-items:center;min-width:26px;font-size:18px}
+#sideMenu h2{font-size:13px;font-weight:500;letter-spacing:.06em;color:#866b58;border-top:1px solid #ecdfd2;padding:13px 8px 5px;margin:10px 0 3px}
+.sideResults p{font-size:14px;line-height:1.75;color:#796556;margin:6px 10px 12px}
+.sideCard{background:#fff;border:1px solid #eadfd2;margin:9px 0;min-height:63px;gap:9px;font-size:15px}
+.sideCopy{min-width:0;flex:1}
+.sideCopy>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sideCopy small{font-size:13px;color:#786e62;font-weight:400}
+.sideItem:active,.sideCard:active{background:#faeadd}
+.sideTalk>*{margin:16px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.sideTalk .mine{margin-left:auto}
+#chat,.sc .line,.sc .task,.welcome p{font-size:16px;line-height:1.75}
+#chat .bubble,#chat .mine{padding:13px 16px}
+#chat .row{margin:20px 0}
+.sc .line,.sc:has(.tabs) .line{padding:16px 14px}
+.sc .line small,.sc .sub,.sc .mini{font-size:14px;line-height:1.65}
+.oh-tabs{margin:10px auto}
+.oh-tabs button{font-size:15px;min-height:40px}
+.oh-state{font-size:13px;line-height:1.6;padding:10px 16px}
+#chatForm input{font-size:16px}
+@media(prefers-reduced-motion:reduce){#sideMenu{transition:none}}
+.oh-tabs button{display:grid;place-items:center;text-align:center;padding:0 6px}
+.sideHead strong{min-width:0}
+.sideSearch input{font-weight:400}
+.sideTalk .bubble{width:fit-content}

@@ -171,7 +171,7 @@ function screenBody(){
 function draw(){
   const chat=page==='chat'
   const title=info(page)[0]
-  const left=page==='list'?button(icon('back',22),()=>go('home'),'ic back','ホームへ戻る'):button(icon('menu',23),()=>go('list'),'ic','スペースと固定枠')
+  const left=page==='list'?button(icon('back',22),()=>go('home'),'ic back','ホームへ戻る'):button(icon('menu',23),sideMenu.open,'ic','スペースと固定枠')
   const right=page==='home'?button(icon('search',21),()=>{go('list');one('#filter')?.focus()},'ic','すべて検索'):button(icon('house',17)+'ホーム',()=>go('home'),'house')
   const warnings=db.warnings.length?'<div class="caution" role="alert">'+esc(db.warnings[0])+'</div>':''
   const ask=chat&&(!ohagi.active||ohagi.ready)?'<form id="chatForm"><input aria-label="手帳に聞く" name="q" maxlength="500" placeholder="手帳に聞く・記録を探す…" autocomplete="off" value="'+esc(question)+'"><button class="send" aria-label="送る">'+icon('send')+'</button></form>':''

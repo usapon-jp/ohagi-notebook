@@ -6,6 +6,7 @@ const ohagi = (() => {
     auth:{flowType:'pkce',storageKey:'ohagi-notebook-auth', detectSessionInUrl:false}
   })
   let active = true, owner = '', connected = false, working = false
+  let boardThreads = []
   let rows = [], pending = null, timer, generation = 0
   let status = '接続を確認中…', localQuestion = '', chatQuestion = ''
   const key = () => 'ohagi.pending.'+owner
@@ -49,6 +50,8 @@ const ohagi = (() => {
   }
   function reset() {
     generation++
+    sideMenu.clear()
+    boardThreads = []
     clearTimeout(timer)
     owner = ''
     connected = working = false
@@ -84,6 +87,32 @@ const ohagi = (() => {
       '<div class="row">'+art(face,40)+'<div class="bubble">'+esc(r.text)+'</div></div>').join('')
     return body ? '<div id="chat" role="log">'+body+'</div>' : talkRoom()
   }
+  function threads() {
+    if (!connected || !owner) return []
+    const read = key => {
+      try {
+        const items = JSON.parse(localStorage.getItem(key))
+        return Array.isArray(items) ? items : []
+      } catch { return [] }
+    }
+    const local = read('ohagi.cloud.subs.v1.'+owner).reverse()
+      .filter(s=>typeof s?.id==='string' && s.id.startsWith('cloud-sub:') && typeof s.title==='string')
+      .map(s=>({title:s.title,sub:true,messages:read('ohagi.cloud.notes.v1.'+owner+'.'+s.id)
+        .filter(m=>typeof m?.text==='string')}))
+    return [{main:true,title:'おはぎ（メイン）',messages:rows},...local,...boardThreads]
+  }
+  function taskThreads(data) {
+    const groups = new Map()
+    for (const m of data.chat || []) {
+      if (!m.task_id || typeof m.text!=='string') continue
+      if (!groups.has(m.task_id)) {
+        const task = (data.tasks || []).find(t=>t.id===m.task_id)
+        groups.set(m.task_id,{title:task?.title || m.text.slice(0,36),messages:[]})
+      }
+      groups.get(m.task_id).messages.push(m)
+    }
+    return [...groups.values()].sort((a,b)=>Date.parse(b.messages.at(-1).at)-Date.parse(a.messages.at(-1).at))
+  }
   function schedule() {
     clearTimeout(timer)
     if (pending && !document.hidden && navigator.onLine && Date.now()-pending.at < 240000)
@@ -97,6 +126,7 @@ const ohagi = (() => {
       const {data,error} = await client.rpc('kinako_board').abortSignal(AbortSignal.timeout(18000))
       if (current !== generation) return
       if (error || !data) throw Error()
+      boardThreads = taskThreads(data)
       const list = (data.chat || []).filter(r=>!r.task_id && ['user','ohagi'].includes(r.from) && typeof r.text==='string')
       if (pending && list.some(r=>r.from==='ohagi' && r.in_reply_to===pending.id)) {
         localStorage.removeItem(key())
@@ -117,6 +147,7 @@ const ohagi = (() => {
       if (current !== generation) return
       status = '接続を確認できません。通信とGoogleアカウントを確認してください。'
       connected = false
+      sideMenu.clear()
       rows = []
     } finally {
       if (current===generation) {
@@ -188,6 +219,6 @@ const ohagi = (() => {
     else start()
   })
   document.addEventListener('visibilitychange',()=>{if (!document.hidden && active) sync()})
-  return {tabs,controls,start,send,view,get active(){return active},get thread(){return rows.length>0},
+  return {threads,switchTab,tabs,controls,start,send,view,get active(){return active},get thread(){return rows.length>0},
     get ready(){return connected && navigator.onLine && !pending}}
 })()

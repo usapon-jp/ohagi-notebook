@@ -1,6 +1,6 @@
 const prefix = 'ohagi-notebook-web-'
-const cacheName = prefix + '4'
-const assets = ['index.html','supabase.js','ohagi.js','app.css','app.js','bridge.js','manifest.webmanifest','icon192.png','icon512.png']
+const cacheName = prefix + '5'
+const assets = ['index.html','supabase.js','ohagi.js','drawer.js','app.css','app.js','bridge.js','manifest.webmanifest','icon192.png','icon512.png']
 const paths = new Map(assets.map(name => [new URL(name,self.registration.scope).pathname,name]))
 paths.set(new URL(self.registration.scope).pathname,'index.html')
 self.addEventListener('install', event => {
