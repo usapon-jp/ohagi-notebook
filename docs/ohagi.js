@@ -23,6 +23,7 @@ const ohagi = (() => {
   }
   function switchTab(next) {
     if (active === next) return
+    voice.cancel()
     if (active) chatQuestion = question
     else localQuestion = question
     active = next
@@ -67,6 +68,7 @@ const ohagi = (() => {
       (owner ? button('接続',settings,'link') : '')+'</div>'
   }
   function settings() {
+    voice.cancel()
     show('おはぎとの接続',note('Macのおはぎ','送った文章はルームと共通の会話に届き、話し方教室の対象になります。手帳のメモは自動送信しません。')+
       button('返事を確認',()=>{closeSheet();sync()},'ask full sp')+
       (pending && Date.now()-pending.at>180000 ? button('返信待ちを終了',()=>{
@@ -84,7 +86,7 @@ const ohagi = (() => {
         : button('Googleでログイン',login,'solid sp'))+
       '<p>送った文章はルームと共通の会話に届き、<br>話し方教室の対象になります。</p></div>')
     const body = rows.map(r=>r.from==='user' ? '<div class="mine">'+esc(r.text)+'</div>' :
-      '<div class="row">'+art(face,40)+'<div class="bubble">'+esc(r.text)+'</div></div>').join('')
+      '<div class="row">'+art(face,40)+'<div class="bubble">'+esc(r.text)+voice.playback(r.text)+'</div></div>').join('')
     return body ? '<div id="chat" role="log">'+body+'</div>' : talkRoom()
   }
   function threads() {
@@ -164,6 +166,8 @@ const ohagi = (() => {
     if (!body || !connected || pending || working || !navigator.onLine) return
     if (body.startsWith('【もっちゃんへの依頼】')) return flash('依頼は専用の受け渡し画面からお願いします。',true)
     const current = generation
+    one('#message').hidden = true
+    voice.cancel()
     const entry = {id:crypto.randomUUID(),at:Date.now(),unknown:true}
     localStorage.setItem(key(),JSON.stringify(entry))
     pending = {...entry,text:body}

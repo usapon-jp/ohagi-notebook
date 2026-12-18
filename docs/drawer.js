@@ -78,6 +78,7 @@ const sideMenu = (() => {
   }
   function open() {
     if (drawer.open) return
+    voice.cancel()
     list = ohagi.threads()
     position = 0
     menu()
