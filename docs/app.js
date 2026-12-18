@@ -177,7 +177,7 @@ function draw(){
   const warnings=db.warnings.length?'<div class="caution" role="alert">'+esc(db.warnings[0])+'</div>':''
   const ask=chat&&(!ohagi.active||ohagi.ready)?'<form id="chatForm"><input aria-label="手帳に聞く" name="q" maxlength="500" placeholder="手帳に聞く・記録を探す…" autocomplete="off" value="'+esc(question)+'"><button class="send" aria-label="送る">'+icon('send')+'</button></form>':''
   const input=chat && ohagi.active && ask ?
-    '<div id="voiceStatus" role="status" hidden></div>'+ask.replace('<button class="send"',voice.microphone()+'<button class="send"').replace('手帳に聞く・記録を探す…','おはぎに話しかける…').replace('手帳に聞く','おはぎと話す'):ask
+    '<div id="voiceStatus" role="status" hidden></div>'+ask.replace('<input ',ohagi.routes()+'<input ').replace('<button class="send"',voice.microphone()+'<button class="send"').replace('手帳に聞く・記録を探す…','話しかける…').replace('手帳に聞く','おはぎと話す'):ask
   main.innerHTML='<header>'+left+'<h1>'+esc(title)+'</h1><div class="row">'+right+'</div></header>'+warnings+(chat?ohagi.tabs():'')+
     '<section class="sc '+(chat?(ohagi.active?ohagi.thread:transcript.length)?'thread':'quiet':'')+'">'+screenBody()+'</section><div class="base">'+(chat?ohagi.controls():'')+input+nav()+'</div>'
   if(chat&&one('#chatForm')){

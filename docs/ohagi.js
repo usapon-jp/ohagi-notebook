@@ -34,11 +34,31 @@ const ohagi = (() => {
     draw()
     if (mac && pending) sync()
   }
+  function closeRoutes() {
+    const menu = one('.routePicker[open]')
+    if (menu) menu.open = false
+  }
+  document.addEventListener('pointerdown',event=>{
+    if (!event.target.closest('.routePicker')) closeRoutes()
+  })
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && one('.routePicker[open]')) {
+      closeRoutes()
+      one('.routePicker summary').focus()
+    }
+  })
   function routes() {
-    if (!connected) return ''
-    return '<div class="routes" role="group" aria-label="送信先">'+
-      button('☁️ Gemini',()=>chooseMac(false),mac?'':'cloud')+
-      button('🏠 Mac',()=>chooseMac(true),mac?'private':'')+'</div>'
+    const label = '送信先を切り替える（現在は'+(mac?'Mac':'Gemini')+'）'
+    const select = next=>{
+      closeRoutes()
+      chooseMac(next)
+      one('#chatForm input')?.focus()
+    }
+    return '<details class="routePicker"><summary aria-label="'+label+'" title="'+label+'">'+
+      (mac?'🏠':'☁️')+'</summary><div class="routes">'+
+      button('☁️ Gemini',()=>select(false),mac?'':'selected')+
+      button('🏠 Mac',()=>select(true),mac?'selected':'')+
+      button('接続設定',()=>{closeRoutes();settings()},'routeSettings')+'</div></details>'
   }
   async function sendCloud(body) {
     const current = generation
@@ -136,11 +156,11 @@ const ohagi = (() => {
   }
   function controls() {
     if (!active) return ''
-    const label = !connected || !navigator.onLine ? status : mac ?
-      (pending ? status : '中継経由・ルームと共有・教室の対象') :
-      (cloudPending ? 'Geminiの返事を待っています…' : '普段の会話はGemini、内緒の話は🏠へ')
-    return routes()+'<div class="oh-state"><span role="status">'+esc(label)+'</span>'+
-      (owner ? button('接続',settings,'link') : '')+'</div>'
+    const label = !connected || !navigator.onLine ? status :
+      mac ? (pending ? status : '') : (cloudPending ? '返事を待っています…' : '')
+    if (!label) return ''
+    return '<div class="oh-state"><span role="status">'+esc(label)+'</span>'+
+      (owner && mac && pending ? button('接続',settings,'link') : '')+'</div>'
   }
   function settings() {
     voice.cancel()
@@ -160,7 +180,7 @@ const ohagi = (() => {
     if (!connected) return talkRoom().replace('</div>',
       (working ? '' : owner ? button('もう一度接続',sync,'solid sp')+button('ログアウト',disconnect,'link sp')
         : button('Googleでログイン',login,'solid sp'))+
-      '<p>普段は☁️ Gemini。内緒の話は<br>送る前に🏠 Macを選んでね。</p></div>')
+      '<p></p></div>')
     const body = visibleRows().map(r=>r.from==='user' ? '<div class="mine">'+esc(r.text)+'</div>' :
       '<div class="row">'+art(face,40)+'<div class="bubble">'+esc(r.text)+voice.playback(r.text)+'</div></div>').join('')
     return body ? '<div id="chat" role="log">'+body+'</div>' : talkRoom()
@@ -321,6 +341,6 @@ const ohagi = (() => {
     else start()
   })
   document.addEventListener('visibilitychange',()=>{if (!document.hidden && active) sync()})
-  return {threads,switchTab,tabs,controls,start,send,view,get active(){return active},get mac(){return mac},get thread(){return visibleRows().length>0},
+  return {routes,threads,switchTab,tabs,controls,start,send,view,get active(){return active},get mac(){return mac},get thread(){return visibleRows().length>0},
     get ready(){return connected && navigator.onLine && !(mac ? pending : cloudPending)}}
 })()
