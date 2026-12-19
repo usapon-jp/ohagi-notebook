@@ -31,12 +31,13 @@ const clockLabel=iso=>iso&&!isNaN(new Date(iso).getTime())?pretty(jst(iso)):'未
 const smallDate=time=>time?pretty(time).slice(5).replace('-','/'):'—'
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
 const initials=['ideas','projects','media','reports']
+const fixedSpaces=['ideas','projects','media','reports','checks']
 const states=['未確認','予約済み','公開済み','見送り']
 const life=['確認待ち','作業中','完了報告','公開確認済み','見送り','廃止']
 const platforms=['YouTube','TikTok','Threads']
 const apps={'もっちゃん':'https://chatgpt.com/dots','アストラ':'https://chatgpt.com/','Claude':'https://claude.ai/','Duet':'https://claude.ai/duet','きなこ':'https://muse.ai/'}
 drawings.push('<rect x="6" y="14" width="52" height="40" rx="10" fill="#f4a4b2"/><path fill="#fff6e9" d="M26 23l16 11-16 11z"/><path stroke="#fff6e9" stroke-width="3" d="M14 19h5m26 0h5M14 49h5m26 0h5"/>')
-const pageInfo={ideas:['アイデア帳',5,'#f5e5f2','アイデア'],projects:['企画',0,'#ffe2e3','企画'],reports:['作業記録',3,'#dbf2eb','作業記録'],media:['動画・SNS台帳',6,'#ffe2dd','動画台帳'],home:['ホーム'],chat:['おはぎ'],list:['スペース'],drafts:['下書き']}
+const pageInfo={ideas:['アイデア帳',5,'#f5e5f2','アイデア'],projects:['企画',0,'#ffe2e3','企画'],reports:['作業記録',3,'#dbf2eb','作業記録'],media:['動画・SNS台帳',6,'#ffe2dd','動画台帳'],checks:['進捗チェック',4,'#e0edf7','進捗'],home:['ホーム'],chat:['おはぎ'],list:['スペース'],drafts:['下書き']}
 let db={events:[],ideas:[],drafts:[],warnings:[]},projects=[],reports=[],media=[],pins=initials
 let topicChoice='',page='chat',filter='',shelf='all',choice='',msgs=[],question='',formState=null,inFlight=false,ticket=0,toastTimer,refreshing=false
 const actions=new Map()
@@ -81,7 +82,7 @@ function picture(k,size=36){
   return '<span class="pic" style="background:'+d[2]+'">'+art(drawings[d[1]]||drawings[0],size)+'</span>'
 }
 function pill(s){
-  let k=({'予約済み':1,'確認待ち':1,'公開済み':2,'公開確認済み':2,'未確認':3,'作業中':3,'見送り':4,'廃止':4,'完了報告':5})[s]||4
+  let k=({'予約済み':1,'確認待ち':1,'公開済み':2,'公開確認済み':2,'確認済み':2,'未確認':3,'作業中':3,'見送り':4,'廃止':4,'完了報告':5})[s]||4
   return '<span class="state s'+k+'">'+esc(s)+'</span>'
 }
 function head(title,extra='',fn=null){
@@ -117,12 +118,47 @@ function projectRow(p){
 function opening(){
   return '<div class="hero">'+hero()+'<div class="sub">'+jst().slice(5,10).replace('-','月')+'日　おはぎの手帳</div><h2>おかえりなさい</h2><p>今日は何を<br>残しておこうか？</p></div>'
 }
+const isProgressCheck=item=>String(item?.name||'').startsWith('進捗チェック_')||String(item?.text||'').includes('記録種別: ohagi-progress-check')
+const isAutoLogIdea=item=>/^(?:調査ログ_|調査ログ：)/.test(String(item?.name||''))||String(item?.text||'').includes('記録種別: ohagi-auto-log')
+const regularIdeas=()=>db.ideas.filter(i=>!isProgressCheck(i)&&!isAutoLogIdea(i))
+const checkList=()=>db.ideas.filter(isProgressCheck)
+const autoLogList=()=>db.ideas.filter(isAutoLogIdea)
+function parseProgressCheck(item){
+  const lines=String(item?.text||'').split(/\r?\n/)
+  const get=k=>{const m=lines.find(l=>l.trim().startsWith(k+':')||l.trim().startsWith(k+'：'));return m?m.trim().slice(k.length+1).trim():''}
+  const status=get('状態')==='確認済み'?'確認済み':'未確認'
+  return {title:get('項目')||ideaTitle(item),status,evidence:get('根拠'),owner:get('記録者')||'不明',updated:get('更新日時')||clockLabel(item.modified)}
+}
+function checkRow(item){
+  const c=parseProgressCheck(item)
+  return row('checks',c.title,[c.owner,c.updated].filter(Boolean).join(' ・ '),()=>showIdea(item),pill(c.status))
+}
+function progressCheckTemplate(){
+  return '# 進捗チェック_項目名\n\n記録種別: ohagi-progress-check\n項目: （確認した項目名）\n状態: 確認済み\n根拠: （確認した内容・日時・画面）\n記録者: （おはぎ / もっちゃん / どっちゃん / ミッケ など）\n更新日時: '+jst()+' JST\n注意: 本番の進行中.mdとは別のおはぎ専用進捗チェック記録\n'
+}
+function checkTemplateSheet(){
+  const tpl=progressCheckTemplate()
+  show('他のAI用ひな形',note('本番の進行中.mdとは別です','他のAIからの進捗チェック報告も、この形式のMarkdownをアイデア帳に入れると「進捗チェック」一覧にまとまります。')+
+    '<pre class="xfer">'+esc(tpl)+'</pre>'+
+    button('テンプレートをコピー',()=>copyText(tpl,'進捗チェック用テンプレートをコピーしました。'),'solid full sp')+
+    button('この形式で新規作成',()=>{closeSheet();edit('idea',null,'',{title:'進捗チェック_項目名',body:tpl.replace(/^# [^\n]*\n+/,'')})},'ask full center sp'))
+}
+function checksView(){
+  const items=checkList()
+  const doneCount=items.filter(i=>parseProgressCheck(i).status==='確認済み').length
+  return banner('checks','おはぎ専用 ・ 全'+items.length+'件（確認済み '+doneCount+'件 / 本番の進行中.mdとは別）')+
+    '<div class="twins">'+button('＋ チェックを記録',()=>edit('idea',null,'',{title:'進捗チェック_項目名',body:progressCheckTemplate().replace(/^# [^\n]*\n+/,'')}),'solid')+
+    button('他のAI用ひな形',checkTemplateSheet,'ask center')+'</div>'+
+    searchBox('項目・根拠・記録者で探す')+
+    tabs([['all','すべて'],['done','確認済み'],['pending','未確認あり']])+
+    '<div id="results" class="sp">'+results()+'</div>'
+}
 async function loadBook(){
   const raw=await call('load')
   db={...raw,ideas:raw.ideas.map(i=>({...i,guide:readBrief(i.text)})).sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ja')),drafts:raw.drafts.sort((a,b)=>String(b.when).localeCompare(String(a.when)))}
   projects=latest('project');reports=latest('report');media=latest('media')
   const slot=latest('pins')[0]?.slots
-  pins=Array.isArray(slot)&&slot.length===4&&new Set(slot).size===4&&slot.every(k=>initials.includes(k)||projects.some(p=>p.id===k))?slot:initials.slice()
+  pins=Array.isArray(slot)&&slot.length===4&&new Set(slot).size===4&&slot.every(k=>fixedSpaces.includes(k)||projects.some(p=>p.id===k))?slot:initials.slice()
 }
 async function refresh(announce=false){
   if(refreshing||formState||inFlight)return
@@ -140,16 +176,19 @@ function go(k){
   if(panel.open)panel.close()
   page=k;filter='';shelf='all';choice='';topicChoice=''
   draw()
-  if(k==='ideas')return refresh().catch(e=>flash(e.message,true))
+  if(k==='ideas'||k==='checks')return refresh().catch(e=>flash(e.message,true))
 }
 function mainPage(){
   const waiting=reports.filter(e=>e.status==='確認待ち'&&!projects.find(p=>p.id===e.project)?.archived)
   const fav=projects.filter(p=>p.favorite&&!p.archived)
+  const ideaCount=regularIdeas().length
+  const checkCount=checkList().length
   return opening()+'<div class="twins">'+button(icon('pen',18)+'アイデアを書く',()=>edit('idea'),'solid row center')+
     button(icon('plus',18)+'作業を記録',()=>edit('report'),'ask row center')+'</div>'+
     (db.drafts.length?button('<b class="grow">下書きが '+db.drafts.length+' 件あります</b>'+icon('go',15),()=>go('drafts'),'step full'):'')+
     head('手帳を開く','すべてのスペース',()=>go('list'))+
-    listbox([row('ideas','アイデア帳',db.ideas.length?db.ideas.length+' 件 ・ 取り込んだノートもここに':'書いた案と、取り込んだノート',()=>go('ideas')),
+    listbox([row('ideas','アイデア帳',ideaCount?ideaCount+' 件 ・ 取り込んだノートもここに':'書いた案と、取り込んだノート',()=>go('ideas')),
+      row('checks','進捗チェック',checkCount?checkCount+' 件 ・ おはぎ専用（本番と別）':'進捗チェックを記録・一覧（本番と別）',()=>go('checks')),
       row('projects','企画',projects.filter(p=>!p.archived).length+' 件の企画',()=>go('projects')),
       row('media','動画・SNS台帳',media.length+' 件の作品・話数',()=>go('media')),
       row('reports','作業記録',reports.length+' 件の記録',()=>go('reports'))])+
@@ -165,6 +204,7 @@ function screenBody(){
   if(page==='drafts')return draftList()
   if(page==='media')return mediaList()
   if(page==='ideas')return ideaList()
+  if(page==='checks')return checksView()
   if(page==='projects'||page==='reports')return collection()
   return projectPage()
 }
@@ -216,9 +256,14 @@ function collection(){
 }
 function includes(o,q){return norm(Object.values(o).filter(v=>typeof v==='string').join(' ')).includes(norm(q))}
 function results(){
+  if(page==='checks'){
+    const arr=checkList().filter(o=>includes(o,filter)&&(shelf==='all'||(shelf==='done'?parseProgressCheck(o).status==='確認済み':parseProgressCheck(o).status!=='確認済み')))
+    return arr.length?listbox(arr.map(checkRow)):empty('進捗チェックはまだありません','「＋ チェックを記録」やチャットから、本番の進行中.mdとは別に記録できます。')
+  }
   if(page==='ideas'){
-    const arr=db.ideas.filter(o=>includes(o,filter)&&(shelf==='all'||(shelf==='brief'?!!o.guide&&(!topicChoice||norm(o.guide.topic||'企画名なし')===topicChoice):o.external===(shelf==='vault'))))
-    return arr.length?listbox(arr.map(ideaRow)):shelf==='brief'?empty('方針のノートはまだありません','「方針を書く」で、目標や決めたことを1件ずつ残せます。'):empty('まだ見つかりません','「アイデアを書く」から新しいメモを残せます。')
+    const source=shelf==='autolog'?autoLogList():regularIdeas()
+    const arr=source.filter(o=>includes(o,filter)&&(shelf==='all'||shelf==='autolog'||(shelf==='brief'?!!o.guide&&(!topicChoice||norm(o.guide.topic||'企画名なし')===topicChoice):o.external===(shelf==='vault'))))
+    return arr.length?listbox(arr.map(ideaRow)):shelf==='brief'?empty('方針のノートはまだありません','「方針を書く」で、目標や決めたことを1件ずつ残せます。'):shelf==='autolog'?empty('調査ログはまだありません','明示の調査ログ保存を使った記録がここに並びます。'):empty('まだ見つかりません','「アイデアを書く」から新しいメモを残せます。')
   }
   if(page==='media')return mediaTable(media.filter(o=>includes(o,filter)))
   if(page==='reports'){
@@ -227,12 +272,14 @@ function results(){
   }
   const items=projects.filter(o=>includes(o,filter)&&(shelf==='closed'?o.archived:shelf==='star'?o.favorite:filter||!o.archived))
   if(page==='projects')return items.length?listbox(items.map(projectRow)):empty('ここに企画が並びます','最初は企画の名前だけで大丈夫です。')
-  const keys=[...initials.filter(k=>norm(info(k)[0]).includes(norm(filter))&&shelf==='all'),...items.map(o=>o.id)]
+  const keys=[...fixedSpaces.filter(k=>norm(info(k)[0]).includes(norm(filter))&&shelf==='all'),...items.map(o=>o.id)]
   let html=keys.length?listbox(keys.map(spaceItem)):empty('スペースがありません','検索のことばを変えてみてください。')
   if(filter){
     const records=reports.filter(o=>includes(o,filter))
-    const ideas=db.ideas.filter(o=>includes(o,filter))
+    const checks=checkList().filter(o=>includes(o,filter))
+    const ideas=regularIdeas().filter(o=>includes(o,filter))
     const shows=media.filter(o=>includes(o,filter))
+    if(checks.length)html+=head('進捗チェック')+listbox(checks.map(checkRow))
     if(records.length)html+=head('作業記録')+listbox(records.map(reportRow))
     if(ideas.length)html+=head('アイデア')+listbox(ideas.map(ideaRow))
     if(shows.length)html+=head('動画・SNS')+mediaTable(shows)
@@ -320,12 +367,14 @@ function linkButton(url,label='原本を開く'){
   return /^https:\/\/\S+$/i.test(url||'')?button(esc(label)+' ↗',()=>call('openLink',{url}),'ask center full sp'):''
 }
 function ideaList(){
-  const subtitle=db.ideas.length?'全'+db.ideas.length+'件　Macから取り込み '+db.ideas.filter(o=>o.external).length+'件　方針 '+briefList().length+'件':'書いた案も、受け取ったノートもここに'
+  const items=regularIdeas()
+  const logs=autoLogList()
+  const subtitle=items.length?'全'+items.length+'件　Macから取り込み '+items.filter(o=>o.external).length+'件　方針 '+briefList().filter(i=>!isProgressCheck(i)&&!isAutoLogIdea(i)).length+'件'+(logs.length?'　調査ログ '+logs.length+'件':''):'書いた案も、受け取ったノートもここに'
   return banner('ideas',subtitle)+
     '<div class="twins">'+button('＋ アイデアを書く',()=>edit('idea'),'solid')+button('きなこに頼む',linkSheet,'ask center')+'</div>'+
     '<div class="between quick">'+button('方針を書く',()=>edit('brief'),'link')+button('ファイルから取り込む',importIdea,'link')+button('一覧を更新',()=>refresh(true),'link')+'</div>'+
     searchBox('アイデアの本文や名前で探す')+
-    tabs([['all','すべて'],['brief','方針'],['vault','Macから取り込み'],['local','スマホ内']])+topicSelector()+
+    tabs([['all','すべて'],['brief','方針'],['vault','Macから取り込み'],['local','スマホ内'],['autolog','調査ログ']])+topicSelector()+
     '<div id="results" class="sp">'+results()+'</div>'
 }
 const handoffPath='~/usapon-vault/メモ/おはぎのアイデア帳/'
@@ -363,7 +412,7 @@ async function importIdea(){
  (titles.length?'<ul>'+titles.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+
  (source.drafts?'<p>下書き '+esc(source.drafts)+'件</p>':'')+
  (source.body?'<pre class="xfer">'+esc(source.body)+'</pre>':'')+
- button('取り込みを実行',async()=>{const result=await call('finishImport',{token:source.token});await loadBook();go('ideas');flash(result&&typeof result==='string'?result:'取り込みが完了しました。')},'solid full sp'));
+ button('取り込みを実行',async()=>{const result=await call('finishImport',{token:source.token});await loadBook();const toChecks=(titles.length>0&&titles.every(t=>String(t||'').startsWith('進捗チェック_')))||String(source.body||'').includes('記録種別: ohagi-progress-check');go(toChecks?'checks':'ideas');flash(result&&typeof result==='string'?result:'取り込みが完了しました。')},'solid full sp'));
 }
 
 function markdownHeadingAnswer(q){
@@ -914,7 +963,8 @@ async function submitEdit(){
     panel.close()
     await loadBook()
     inFlight=false
-    await go(data.kind==='project'?data.id:which==='idea'?'ideas':data.kind==='media'?'media':(data.project||'reports'))
+    const destPage=data.kind==='project'?data.id:which==='idea'?(isProgressCheck({name:data.title,text:data.body})?'checks':'ideas'):data.kind==='media'?'media':(data.project||'reports')
+    await go(destPage)
     if(data.kind==='report')showRecord(saved)
     flash(leftover?'記録は保存済みです。下書きの片付けだけが残りました。':'読み戻しを確認しました。保存済みです。')
   }catch(err){
@@ -964,8 +1014,10 @@ function answer(q){
   const n=norm(q)
   const openPage=(k,title)=>inline(title||info(k)[0],()=>go(k))
   if(/下書|未受領|再送/.test(n))return ['手帳に残っている下書きは '+db.drafts.length+' 件です。',openPage('drafts','下書き・受け取り')]
-  const incoming=db.ideas.filter(i=>i.external)
-  if(/何件|いくつ|何冊/.test(n)&&/届|ノート|アイデア|Macから取り込み|方針|メモ/.test(n))return ['このスマホのアイデア帳は全'+db.ideas.length+'件。Macから取り込みのノートが'+incoming.length+'件、スマホの手帳だけのノートが'+(db.ideas.length-incoming.length)+'件だよ。\nこのうち方針として読めるのは'+briefList().length+'件だよ。',openPage('ideas')]
+  const baseIdeas=regularIdeas()
+  const incoming=baseIdeas.filter(i=>i.external)
+  const checksCount=checkList().length
+  if(/何件|いくつ|何冊/.test(n)&&/届|ノート|アイデア|Macから取り込み|方針|メモ/.test(n))return ['このスマホのアイデア帳は全'+baseIdeas.length+'件。Macから取り込みのノートが'+incoming.length+'件、スマホの手帳だけのノートが'+(baseIdeas.length-incoming.length)+'件だよ。\nこのうち方針として読めるのは'+briefList().filter(i=>!isProgressCheck(i)&&!isAutoLogIdea(i)).length+'件だよ。'+(checksCount?'\n別に「進捗チェック」が'+checksCount+'件あるよ。':''),openPage('ideas')+(checksCount?openPage('checks'):'')]
   if(/入って|届い|開いて|読みたい|見たい|ある[?]|\.md/.test(n)){
     const term=n.replace(/\\/g,'').split('/').at(-1).replace(/(?:は|も|が|って)?(?:入って|届い|開いて|読みたい|見たい|ある[?]).*$/,'').replace(/[「」『』]/g,'').replace(/\.md$/,'')
     const matches=term.length>1?db.ideas.filter(i=>[ideaTitle(i),i.name,i.guide?.topic].some(label=>label&&(norm(label).includes(term)||term.includes(norm(label))))):[]
@@ -1075,7 +1127,7 @@ async function boot(){
     throw e
   }
 }
-window.addEventListener('focus',()=>{if(page==='ideas'&&!panel.open&&!one('#filter:focus'))refresh().catch(e=>flash(e.message,true))})
+window.addEventListener('focus',()=>{if((page==='ideas'||page==='checks')&&!panel.open&&!one('#filter:focus'))refresh().catch(e=>flash(e.message,true))})
 document.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&formState){e.preventDefault();submitEdit()}
 })

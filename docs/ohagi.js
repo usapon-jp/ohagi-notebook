@@ -6,7 +6,7 @@ const ohagi = (() => {
     auth:{flowType:'pkce',storageKey:'ohagi-notebook-auth', detectSessionInUrl:false}
   })
   let active = true, owner = '', connected = false, working = false
-  let boardThreads = []
+  let boardThreads = [], latestBoard = null, progressNote = ''
   let mac = false, cloudRows = [], cloudPending = null
   let macDraft = '', cloudDraft = ''
   const modeKey = () => 'ohagi.notebook.mac.'+owner
@@ -122,6 +122,108 @@ const ohagi = (() => {
       button('🏠 Mac',()=>select(true),mac?'selected':'')+
       button('接続設定',()=>{closeRoutes();settings()},'routeSettings')+'</div></details>'
   }
+  function quickWireSafe(prompt) {
+    if (!ohagiRoute.check(prompt)) return prompt
+    const lines = String(prompt ?? '').split('\n').map(line => {
+      if (!ohagiRoute.check(line)) return line
+      const s = line
+        .replace(/(?:\b(?:\d+\+)?[A-Za-z0-9_.-]+@(?:users\.)?noreply\.github\.com\b|\bnoreply@github\.com\b)/gi, 'github-noreply')
+        .replace(/https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/(?:blob|tree)\/[^\s<>"'。?#]+#L\d+(?:-L\d+)?(?![\w])/gi, 'github-link')
+        .replace(/内容ハッシュ\s*[:：]\s*[0-9a-f]{16,64}/gi, '内容ハッシュ: [省略]')
+        .replace(/\bsha256:[0-9a-f]{8,64}\b/gi, 'sha256:[省略]')
+        .replace(/名前\s*[:：=](?=[ \t]*(?:$|未確認|不明|なし|—|-|\||｜|仮\b|TBD\b|ファイル|プロジェクト|企画|スペース|タブ))/g, '名称:')
+        .replace(/\b\d{6}\b/g, '[数値]')
+      return ohagiRoute.check(s) ? '[形式上の省略]' : s
+    })
+    const out = lines.join('\n')
+    return ohagiRoute.check(out) ? '' : out
+  }
+  async function sendInvestigated(body) {
+    const current = generation
+    const turn = {id:crypto.randomUUID(),at:now(),from:'user',text:ohagiRoute.publicText(body)}
+    cloudPending = turn
+    progressNote = '手帳を確認しているよ…'
+    question = chatQuestion = cloudDraft = ''
+    repaint()
+    try {
+      const boardAge = latestBoard?.synced_at ? Date.now() - Date.parse(latestBoard.synced_at) : Infinity
+      if (navigator.onLine && (!Number.isFinite(boardAge) || boardAge > 5 * 60 * 1000)) {
+        try { await sync() } catch {}
+        if (current!==generation) return
+      }
+      let book = {ideas:[],events:[],drafts:[],warnings:[]}
+      try { book = await call('load') } catch {}
+      const investigator = globalThis.ohagiInvestigator.createInvestigator()
+      const res = await investigator.run({
+        query: turn.text,
+        history: cloudRows,
+        owner,
+        book,
+        board: latestBoard,
+        online: navigator.onLine,
+        autoWrite: false,
+        callBridge: call,
+        storage: localStorage,
+        onProgress: msg => {
+          if (current !== generation) return
+          progressNote = msg
+          if (!mac) repaint()
+        },
+        invokeCloud: async prompt => {
+          const wirePrompt = quickWireSafe(prompt)
+          if (!wirePrompt) throw Error()
+          const {data,error} = await client.functions.invoke('ohagi-quick',{
+            body:{text:wirePrompt}, signal:AbortSignal.timeout(60000)
+          })
+          if (error || typeof data?.reply!=='string' || !data.reply.trim()) throw Error()
+          return data.reply
+        }
+      })
+      if (current!==generation) return
+      if (res.divertToMac) {
+        if (macDraft) {
+          cloudDraft = body
+          if (!mac) {
+            chatQuestion = body
+            if (active) question = body
+          }
+          return flash('Geminiには送っていません。🏠 Macの書きかけを確認してね。',true)
+        }
+        question = chatQuestion = body
+        chooseMac(true)
+        return flash('送信を止めて🏠 Macに移しました。内容を確認してね。',true)
+      }
+      if (res.passthroughCloud) {
+        cloudPending = null
+        progressNote = ''
+        return sendCloud(body)
+      }
+      const pair = [turn,{id:'inv-'+turn.id,at:now(),from:'ohagi',text:res.reply}]
+      cloudRows = [...cloudRows,...pair].slice(-40)
+      try {
+        const updated = [...savedCloud(),...pair]
+        localStorage.setItem(cloudKey(),JSON.stringify(updated))
+        cloudRows = updated.slice(-40)
+      } catch {flash('この端末に会話を保存できませんでした。',true)}
+      if (res.writeReceipt?.status==='saved_verified' && typeof loadBook==='function') {
+        try { await loadBook() } catch {}
+      }
+    } catch {
+      if (current!==generation) return
+      cloudDraft = body
+      if (!mac) {
+        chatQuestion = body
+        if (active) question = body
+      }
+      flash('調査の結果を確認できませんでした。入力文を残しました。',true)
+    } finally {
+      if (current===generation) {
+        progressNote = ''
+        cloudPending = null
+        if (!mac) repaint()
+      }
+    }
+  }
   async function sendCloud(body) {
     const current = generation
     const turn = {id:crypto.randomUUID(),at:now(),from:'user',text:ohagiRoute.publicText(body)}
@@ -207,6 +309,8 @@ const ohagi = (() => {
     clearAttachment()
     sideMenu.clear()
     boardThreads = []
+    latestBoard = null
+    progressNote = ''
     mac = false
     cloudRows = []
     cloudPending = null
@@ -223,7 +327,7 @@ const ohagi = (() => {
   function controls() {
     if (!active) return ''
     const label = !connected || !navigator.onLine ? status :
-      mac ? (pending ? status : '') : (cloudPending ? '返事を待っています…' : '')
+      mac ? (pending ? status : '') : (cloudPending ? (progressNote || '返事を待っています…') : '')
     if (!label) return ''
     return '<div class="oh-state"><span role="status">'+esc(label)+'</span>'+
       (owner && mac && pending ? button('接続',settings,'link') : '')+'</div>'
@@ -231,6 +335,7 @@ const ohagi = (() => {
   function settings() {
     voice.cancel()
     show('おはぎとの接続',note('☁️ Gemini','今回の文とGeminiの直近3往復までをGoogleに送ります。履歴はこのブラウザに保存します。')+
+      note('🔎 調査と手帳記録','進捗や過去の話題の質問は読み取り専用で端末内の手帳とMac同期状態を確認します。メモ保存や進捗チェックは「メモしといて」「チェックつけといて」などの明示依頼時のみ、読み戻し照合の上で追記します（自動投稿・削除・本番進行中.mdの変更はしません）。')+
       note('🏠 Mac','Supabase経由でMacに届き、ルームと履歴を共有します。話し方教室の対象です。個人情報は文字で入力してください。')+
       button('返事を確認',()=>{closeSheet();sync()},'ask full sp')+
       (pending && Date.now()-pending.at>180000 ? button('返信待ちを終了',()=>{
@@ -291,6 +396,7 @@ const ohagi = (() => {
       const {data,error} = await client.rpc('kinako_board').abortSignal(AbortSignal.timeout(18000))
       if (current !== generation) return
       if (error || !data) throw Error()
+      latestBoard = data
       boardThreads = taskThreads(data)
       const list = (data.chat || []).filter(r=>!r.task_id && ['user','ohagi'].includes(r.from) && typeof r.text==='string')
       const reply = pending && data.chat?.find(r=>r.from==='ohagi' && r.in_reply_to===pending.id)
@@ -344,7 +450,12 @@ const ohagi = (() => {
     const current = generation
     one('#message').hidden = true
     voice.cancel()
-    if (!mac) return sendCloud(body)
+    if (!mac) {
+      if (!attachment && globalThis.ohagiInvestigator && ohagiRoute.classifyIntent && ohagiRoute.classifyIntent(body, cloudRows).kind !== 'casual') {
+        return sendInvestigated(body)
+      }
+      return sendCloud(body)
+    }
     macDraft = ''
     const entry = {id:crypto.randomUUID(),at:Date.now(),unknown:true}
     localStorage.setItem(key(),JSON.stringify(entry))

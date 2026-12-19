@@ -55,7 +55,7 @@ const sideMenu = (() => {
         return hit || thread.title.toLowerCase().includes(q) ? card(thread,hit) : ''
       }).join('') || '<p>一致するチャットはありません。</p>'
     } else {
-      const spaces = [['ideas','アイデア帳'],['projects','企画'],['media','動画・SNS台帳'],['reports','作業記録']]
+      const spaces = [['ideas','アイデア帳'],['projects','企画'],['media','動画・SNS台帳'],['reports','作業記録'],['checks','進捗チェック']]
       const subs = list.filter(t=>t.sub)
       target.innerHTML = button('<span class="sideMark">💬</span>メインチャット',openMain,'sideItem')+
         item('🏠','手帳のホーム',()=>go('home'),false)+
