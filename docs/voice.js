@@ -22,7 +22,9 @@ const voice = (() => {
     control.innerHTML = listening ? '<span class="voiceStop"></span>' : mic
     one('#chatForm .send').disabled = listening
     one('#chatForm input').readOnly = listening
-    one('#voiceStatus').hidden = !listening
+    const status = one('#voiceStatus')
+    status.hidden = !listening
+    delete status.dataset.speech
   }
   function finish(message, error=false) {
     if (!recording) return
@@ -95,8 +97,18 @@ const voice = (() => {
       if (clipped) finish('500文字まで入力しました。続きは分けて話してね。',true)
       else finish(input.value===before ? errors['no-speech'] : '文字を確認して、矢印で送ってね。')
     }
+    function markSpeech(active) {
+      if (stopping) return
+      const status = one('#voiceStatus')
+      if (!status || status.hidden) return
+      if (active) status.dataset.speech = 'active'
+      else delete status.dataset.speech
+      const label = active ? '声を聞いてるよ。■ で停止' : '続けて話せるよ。■ で停止'
+      if (status.textContent !== label) status.textContent = label
+    }
     function requestStop() {
       if (stopping || !recording) return
+      markSpeech(false)
       stopping = true
       if (resumeTimer) return review()
       one('#voiceStatus').textContent='文字にしています…'
@@ -118,7 +130,14 @@ const voice = (() => {
       if (ohagi.mac) recognition.processLocally = true
       recognition.interimResults = true
       recognition.continuous = true
-      recognition.onspeechstart = ()=>{if (recording===recognition) extend()}
+      recognition.onspeechstart = ()=>{
+        if (recording!==recognition || stopping) return
+        markSpeech(true)
+        extend()
+      }
+      recognition.onspeechend = recognition.onaudioend = ()=>{
+        if (recording===recognition) markSpeech(false)
+      }
       recognition.onresult = event=>{
         if (recording!==recognition || !input.isConnected) return
         const text = Array.from(event.results,r=>r[0].transcript).join('').trim()
@@ -140,6 +159,7 @@ const voice = (() => {
       recognition.onend = ()=>{
         if (recording!==recognition) return
         if (stopping || ++attempts>3 || document.hidden || !input.isConnected) return review()
+        markSpeech(false)
         resumeTimer = setTimeout(listen,300)
       }
       try {recognition.start()} catch {finish('マイクを開始できませんでした。',true)}
